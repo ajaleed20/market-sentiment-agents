@@ -173,7 +173,7 @@ The LiteLLM key is read from environment variables only: `.env` locally (listed 
 | ✅ | **Protect your API key** (environment variables only, never committed) | `.env` git-ignored; Vercel env vars; pre-push checks in SETUP.md |
 | ✅ | **Safe AI-agent settings** (Accept Edits, not full auto) | Build tools used in Accept Edits mode; SETUP.md reminds of this rule |
 | ✅ | **App stays up through judging** | Report cache, snapshot fallback, source fallbacks, computed analysis when the AI is unavailable, daily cap, budget guard |
-| ✅ | **Only SSI-provided (or personally owned) keys/tools; no client-provided keys** | Only the SSI LiteLLM key is used |
+| ✅ | **Only provided keys/tools; no client-provided keys** | Only the provisioned key is used |
 
 ### The filter (all must pass before scoring)
 | | Check |
