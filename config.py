@@ -29,6 +29,6 @@ WATCHLIST = {
 }
 
 LOOKBACK_DAYS = 30                                            # sentiment window (1 month)
-REFRESH_MINUTES = int(os.getenv("REFRESH_MINUTES", "10"))     # max report age in minutes (10 testing, 60 judging)
+REFRESH_MINUTES = int(os.getenv("REFRESH_MINUTES", "10"))     # max report age in minutes (final value: 10)
 FORECAST_DAYS = 21                                            # ~1 month of trading days
 HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT", "8"))

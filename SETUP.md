@@ -6,7 +6,9 @@ All commands are typed in the **VS Code terminal (PowerShell, Windows)**. ✅ = 
 **Budget rules (read first).** The key has **$25 in total**, it never refills, and judging uses it too.
 - Phases A and B cost **$0**. Do all building and checking there.
 - Phase C makes your **first real AI calls**: a few cents, measured exactly.
-- **Budget split: $3 for ALL testing, $20 reserved for judges, $2 safety margin.** A **budget guard** pauses the AI automatically when total spend reaches `LLM_BUDGET_STOP_USD`: **3 while testing**, raised to **23 on Vercel just before you submit**. The app keeps working without the AI.
+- **Budget split: $3 for ALL testing, $20 reserved for judges (`JUDGING_RESERVE_USD=20`), $2 safety margin.** A **budget guard** pauses the AI automatically when total spend reaches `LLM_BUDGET_STOP_USD`: **3 while testing**, **23 for judging (final value)**. The app keeps working without the AI.
+
+**Final settings for judging:** `REFRESH_MINUTES=10` · `LLM_BUDGET_STOP_USD=23` · `JUDGING_RESERVE_USD=20` · `MAX_LIVE_RUNS_PER_DAY=30` · `AUTO_REFRESH_ON_OPEN=on` · `DATA_MODE=live` · `LLM_MODE=live`.
 
 The two switches in `.env` control everything:
 
@@ -110,7 +112,7 @@ Leave `DATA_MODE=demo` and `LLM_MODE=mock` as they are. **Ctrl+S** to save.
 ```powershell
 pytest -q
 ```
-✅ `37 passed`. These use fake data and a fake AI: no network, no cost.
+✅ `45 passed`. These use fake data and a fake AI: no network, no cost.
 
 ### 3.2 Run the app with demo data
 `.env` must contain `DATA_MODE=demo` and `LLM_MODE=mock`.
@@ -196,23 +198,46 @@ python cost_report.py
 
 ---
 
-## PART 6: Check the cache is saving money
+## PART 6: Data sources, refresh and the cache strategy
 
-There are three layers of cache, all automatic:
+### 6.1 Where the data comes from (all free, no keys) and what backs it up
+| Data | Primary source | Backup | How often the source's data changes |
+|---|---|---|---|
+| **Stock prices** (TSLA, GOOGL, MSFT, NVDA, AMZN, AAPL, META, AMD, AVGO, PLTR, NFLX) | **Yahoo Finance** (latest price + 3 months of daily closes) | **Stooq** (daily CSV) | **US market hours** (about **7:30 PM-2:00 AM PKT, Mon-Fri**; one hour later outside US daylight saving): continuously, near real time (some quotes up to ~15 min delayed). **Market closed / weekends:** frozen. Stooq: once a day |
+| **Crypto prices** (BTC, ETH) | **Binance** public market data | **Yahoo Finance** | **24/7**, continuously |
+| **News** | **Google News RSS** (all 14 assets, last 30 days) | **Yahoo Finance RSS** (11 stocks), merged | Whenever new articles appear |
+| **Social posts** | **Hacker News** (Algolia API) | **Reddit** (usually blocked: `FAILED (HTTP 403)` is normal) | Continuously |
+| **Anthropic** (private) | Index of **Amazon + Alphabet** | | Follows AMZN/GOOGL |
 
-| Layer | What it does | Where |
-|---|---|---|
-| **Report cache** | Newest report younger than `REFRESH_MINUTES` → returned to **everyone, whatever boxes they tick**, **0 AI calls** (each run covers all 14 assets; the boxes only filter the view) | memory + `.cache/llm/latest_report.json` (`/tmp` on Vercel) |
-| **AI response cache** | An identical prompt is never paid for twice (even after a restart) | `.cache/llm/*.json` |
-| **Snapshot** | Committed last-good report: shown instantly on page load, and used if live sources fail | `snapshot/latest.json` |
+- **Binance is crypto only**; every stock price comes from Yahoo Finance (or Stooq).
+- **If a source fails**, the backup is used automatically; failures are listed under "Data notes" and in "Online data sources used". **If every source fails**, the app shows the latest saved report or the snapshot with a notice.
+- X/Twitter and Facebook have no free read API, so they are not used.
 
-Verify each:
-1. Click **Run live analysis** again within 10 minutes → ✅ status `saved report (free) · next fresh run possible in N min`. Untick boxes → the view filters instantly, still free.
-2. Reload the page (F5) → ✅ the last report loads instantly (no AI).
-3. `python cost_report.py` → ✅ `cache hits` above 0 and **"Cache saved about $…"**.
-4. After 10 minutes the next click triggers a new paid run (new data). That is expected.
+### 6.2 What a 10-minute refresh means
+- `REFRESH_MINUTES=10` = the **maximum age** of a report before a click (or opening the page) triggers **one** fresh run. **Not a background timer:** no visitors = no pulls = $0.
+- **During US market hours:** almost every fresh run has new stock prices. **Outside market hours:** only crypto and news/social sentiment move. The dashboard says so after every run:
+  - *Fresh data pulled.* "Compared with the previous report: prices changed for 9/13 assets (largest move NVDA +0.84%); 23 new news/social posts; …"
+  - or "prices unchanged (markets closed or no new trades); no new news/social posts; … The report is effectively the same as before."
+  - *No new data pulled:* "showing the saved report from 4 min ago … next fresh pull possible in 6 min."
+- Correlations, lead/echo and the 1-month trend use **daily closes**, so they change about once a day by design.
 
-Need a truly fresh run while testing? Stop the server, delete the folder `.cache` in VS Code (right-click → Delete), and start again. Only do this when you need to: the next run costs a full run.
+### 6.3 ⭐ Cache strategy: four layers, all automatic
+| Layer | Saves | How it works | Where |
+|---|---|---|---|
+| **1. Report cache** | **Everything** (data fetching + all 6 AI calls) for every visitor within 10 minutes | Newest report reused while younger than `REFRESH_MINUTES`; checkboxes only filter the view; concurrent visitors share one run | memory + `.cache/llm/latest_report.json` (`/tmp` on Vercel) |
+| **2. AI response cache (unchanged-data cache)** | Every Claude call whose input didn't change | Each request is fingerprinted (model + messages incl. tool results + tools + limits). Same fingerprint = cached reply, $0. Timestamps and dashboard-only fields are kept out of the agents' input, so **unchanged data gives an identical request** | `.cache/llm/*.json` |
+| **3. Snapshot** | First visit after a deploy/restart; total source failure | Committed last-good report shown instantly | `snapshot/latest.json` |
+| **4. Deterministic tools** | Tokens | Fetching, scoring, statistics and ranking are plain Python; agents get compact JSON summaries, never raw articles | `sources.py`, `sentiment.py`, `analytics.py` |
+
+**Measured** with identical data on consecutive fresh runs: **6 → 1 → 0 paid AI calls** (the third run costs $0). With new data, only the calls whose inputs changed are paid.
+
+### 6.4 Check the cache is working
+1. Click **Run live analysis** again within 10 minutes → ✅ "**No new data pulled:** showing the saved report from N min ago…". Untick boxes → the view filters instantly, still free.
+2. Reload the page (F5) → ✅ the saved report loads instantly (no AI).
+3. `python cost_report.py` → ✅ `cache hits` above 0, "**Cache saved about $…**", and in "RECENT RUNS" later runs with fewer paid calls.
+4. After 10 minutes the next click triggers a new run; if nothing changed in the data, its AI calls come from cache.
+
+Need a truly fresh run while testing? Stop the server, delete the `.cache` folder (right-click → Delete), start again. The next run then costs a full run.
 
 ---
 
@@ -224,18 +249,18 @@ When someone clicks **Run live analysis**:
 - the newest report is **younger** than `REFRESH_MINUTES` → it is returned instantly, **$0**
 - it is **older** → **one** fresh run: new prices + news + social posts for all 14 assets, about 6 AI calls
 
-So `REFRESH_MINUTES=60` means "data at most 1 hour old, and at most one paid run per hour" (per server instance).
-Use **10 while testing** and **60 for judging**. Page loads (F5) and ticking boxes never cost anything.
-For true timed pulls (every 15 or 60 min, even with no visitors) use `python scheduler.py --every 15` on your PC; every pull is a paid run.
+So `REFRESH_MINUTES=10` (the final value) means "data at most 10 minutes old, and at most one paid run per 10 minutes" (per server instance); the daily cap (`MAX_LIVE_RUNS_PER_DAY=30`) bounds the total.
+`60` would be cheaper but staler; this project uses **10** for testing and judging. Page loads (F5) and ticking boxes never cost anything.
+For true timed pulls (e.g. every 10 min, even with no visitors) use `python scheduler.py --every 10` on your PC; every pull is a paid run.
 
 ### What one run costs (measured prompt sizes)
 | Call | Model | Input | Output cap |
 |---|---|---|---|
-| Market Data Agent (2 calls) | Haiku | ~0.4k tokens | 300 each |
-| Sentiment Agent (2 calls) | Haiku | ~2.8k tokens | 300 each |
-| Investment Strategist (2 calls) | Sonnet | ~3.3-3.6k tokens | 1,200 each |
+| Market Data Agent (2 calls) | Haiku | ~0.4k tokens | 700 each |
+| Sentiment Agent (2 calls) | Haiku | ~2.8k tokens | 700 each |
+| Investment Strategist (2 calls) | Sonnet | ~3.3-3.6k tokens | 1,800 each (only used tokens billed) |
 
-Estimate: **about $0.03-0.04 per run, at most about $0.06** if every output hits its cap. This assumes prices like $1/$5 (Haiku) and $3/$15 (Sonnet) per million tokens; SSI's real prices may differ. **C7 measures the real number.**
+**Measured on the SSI gateway: ≈ $0.037 per full run** (6 calls). Runs with unchanged inputs cost less, or $0, thanks to the AI response cache (Part 6.3). `cost_report.py` always shows the current figure.
 
 ### Plan your $25: $3 testing, $20 judges, $2 margin
 | Phase | `LLM_BUDGET_STOP_USD` | Where | What it allows |
@@ -250,10 +275,10 @@ How the guard knows the spend: it asks the gateway for the key's **total** spend
 ### Protections already in the code
 - **Budget guard:** at `LLM_BUDGET_STOP_USD` the AI pauses and the computed analysis is shown; the app never breaks. Check the active value at `/api/health` → `"budget_stop_usd"`.
 - **One run serves everyone:** the full watchlist is analysed once per window; checkboxes only filter the view.
-- **Caps:** at most 8 AI calls per run, 3 tool rounds per agent, `max_tokens` on every call (Strategist 1,200), Haiku for 4 of the 6 calls, at most `MAX_LIVE_RUNS_PER_DAY` (30) fresh runs per instance per day.
+- **Caps:** at most 8 AI calls per run, 3 tool rounds per agent, `max_tokens` on every call (Haiku agents 700, Strategist 1,800; only used tokens are billed), Haiku for 4 of the 6 calls, at most `MAX_LIVE_RUNS_PER_DAY` (30) fresh runs per instance per day.
 - **AI response cache:** an identical prompt is never paid for twice.
 
-**Worst case for judging** with `REFRESH_MINUTES=60`: 24 runs/day per instance × ~$0.04 ≈ **$1/day**, and only if someone clicks every single hour, so $20 lasts about 3 weeks of the worst case.
+**Worst case for judging** (measured ~$0.037 per run): with `REFRESH_MINUTES=10` the daily cap (`MAX_LIVE_RUNS_PER_DAY=30`) is the limit → 30 × $0.037 ≈ **$1.10/day** per server instance, only if visitors click all day; the $20 judging reserve covers about 18 days of that worst case (the guard at $23 gives ~$23 in practice, since testing used only cents).
 
 **Check spend at any time (free):** `python cost_report.py`. "Spent" comes from the gateway, so it includes Vercel and judges.
 
@@ -348,9 +373,10 @@ Open **Environment Variables** and add each one: Key → Value → **Add**.
 | `MODEL_FAST` | `claude-haiku` (exact name from C1) |
 | `DATA_MODE` | `live` |
 | `LLM_MODE` | `live` |
-| `REFRESH_MINUTES` | `10` for testing → **`60` before judging** |
+| `REFRESH_MINUTES` | `10` (testing and judging) |
 | `MAX_LIVE_RUNS_PER_DAY` | `30` |
-| `LLM_BUDGET_STOP_USD` | `3` while testing → **`23` just before submitting** |
+| `LLM_BUDGET_STOP_USD` | `3` while testing → **`23` for judging (final)** |
+| `JUDGING_RESERVE_USD` | `20` (only used by `cost_report.py`; optional on Vercel) |
 | `AUTO_REFRESH_ON_OPEN` | `on` |
 
 ### 10.4 Deploy
@@ -378,11 +404,11 @@ Project → **Settings → Deployment Protection** → **Vercel Authentication**
 After this step the app runs **on its own** through judging; no further changes or redeploys are needed.
 
 **Do it in this order (one deployment picks up everything):**
-1. **Vercel env vars first** (saving them does NOT redeploy yet): `REFRESH_MINUTES=60`, `LLM_BUDGET_STOP_USD=23`, `MAX_LIVE_RUNS_PER_DAY=30`, `AUTO_REFRESH_ON_OPEN=on`, `DATA_MODE=live`, `LLM_MODE=live`.
+1. **Vercel env vars first** (saving them does NOT redeploy yet): `REFRESH_MINUTES=10`, `LLM_BUDGET_STOP_USD=23`, `JUDGING_RESERVE_USD=20`, `MAX_LIVE_RUNS_PER_DAY=30`, `AUTO_REFRESH_ON_OPEN=on`, `DATA_MODE=live`, `LLM_MODE=live`.
 2. **Fresh snapshot on your PC** (`.env`: live + live): `python scheduler.py`
 3. `pytest -q` → `git add .` → `git status` (no `.env`!) → `git commit -m "Final: fresh snapshot"` → `git push`.
    The push triggers **one** production deployment that includes the new snapshot **and** the new env vars.
-4. Wait for **Ready** in Vercel → Incognito window: `/api/health` shows `"refresh_minutes":60,"budget_stop_usd":23.0,"auto_refresh_on_open":true` → open the page → it shows the snapshot and refreshes itself with live data.
+4. Wait for **Ready** in Vercel → Incognito window: `/api/health` shows `"refresh_minutes":10,"budget_stop_usd":23.0,"auto_refresh_on_open":true` → open the page → it shows the snapshot and refreshes itself with live data.
 5. `python cost_report.py` → spent ≤ $3.
 6. Portal → **Submit** (registered SSI email): **public GitHub URL**, **live Vercel URL**, summary below.
 
@@ -392,7 +418,7 @@ If you want to keep experimenting, use another branch (`git checkout -b experime
 ### What runs automatically during judging (no action from you)
 | Situation | What happens by itself |
 |---|---|
-| A judge opens the page | Saved report shows instantly; if older than 60 min (or only the snapshot) → one fresh live run starts automatically |
+| A judge opens the page | Saved report shows instantly; if older than 10 min (or only the snapshot) → one fresh live run starts automatically, and the page says what changed |
 | Several judges at once | One run at a time; the others get its result |
 | Vercel restarts its server (idle) | Snapshot shows instantly, then auto-refresh |
 | Yahoo / Reddit / a news source fails | Fallback sources; failures listed in "Data notes" |

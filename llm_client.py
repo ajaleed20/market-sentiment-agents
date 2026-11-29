@@ -36,7 +36,7 @@ CACHE_ON = os.getenv("LLM_CACHE", "on").strip().lower() == "on"
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "600"))
 MAX_LIVE_CALLS_PER_RUN = int(os.getenv("LLM_MAX_CALLS_PER_RUN", "8"))
 BUDGET_TOTAL = float(os.getenv("LLM_BUDGET_TOTAL_USD", "25"))
-BUDGET_STOP = float(os.getenv("LLM_BUDGET_STOP_USD", "3"))      # safe default = testing cap; 23 on Vercel for judging
+BUDGET_STOP = float(os.getenv("LLM_BUDGET_STOP_USD", "23"))     # final value 23 = $3 testing + $20 judges + $2 margin
 # price ESTIMATES per 1M tokens, only used when the gateway reports no cost for a call
 PRICE = {"in": {"smart": float(os.getenv("PRICE_SMART_IN", "3")), "fast": float(os.getenv("PRICE_FAST_IN", "1"))},
          "out": {"smart": float(os.getenv("PRICE_SMART_OUT", "15")), "fast": float(os.getenv("PRICE_FAST_OUT", "5"))}}

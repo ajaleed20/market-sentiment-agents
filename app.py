@@ -65,6 +65,40 @@ def _latest():
     return (snap, "snapshot") if snap else (None, None)
 
 
+def _changes(old: dict | None, new: dict) -> dict:
+    """Compare a fresh report with the previous one: prices moved, new posts, signal flips, top-pick changes."""
+    if not old or not old.get("rows"):
+        return {"summary": "First report on this server, so everything is new.", "first": True}
+    prev = {r["symbol"]: r for r in old["rows"]}
+    moved, new_posts, flips = [], 0, []
+    for r in new["rows"]:
+        p = prev.get(r["symbol"])
+        if not p:
+            continue
+        if r.get("price") and p.get("price") and abs(r["price"] / p["price"] - 1) > 0.0001:
+            moved.append((r["symbol"], (r["price"] / p["price"] - 1) * 100))
+        new_posts += max(0, (r.get("items") or 0) - (p.get("items") or 0))
+        if r.get("signal") and p.get("signal") and r["signal"] != p["signal"]:
+            flips.append(f"{r['symbol']} {p['signal']} → {r['signal']}")
+    top_old = [x["symbol"] for x in (old.get("picks") or {}).get("top", [])]
+    top_new = [x["symbol"] for x in (new.get("picks") or {}).get("top", [])]
+    priced = sum(1 for r in new["rows"] if r.get("price"))
+    parts = []
+    if moved:
+        sym, pct = max(moved, key=lambda m: abs(m[1]))
+        parts.append(f"prices changed for {len(moved)}/{priced} assets (largest move {sym} {pct:+.2f}%)")
+    else:
+        parts.append("prices unchanged (markets closed or no new trades)")
+    parts.append(f"{new_posts} new news/social posts" if new_posts else "no new news/social posts")
+    parts.append(f"signal changes: {', '.join(flips[:4])}" if flips else "no signal changes")
+    parts.append(f"top picks now {', '.join(top_new) or 'none'} (were {', '.join(top_old) or 'none'})"
+                 if top_new != top_old else "top picks unchanged")
+    when = str(old.get("generated_at", ""))[:16].replace("T", " ")
+    return {"summary": f"Compared with the previous report ({when} UTC): " + "; ".join(parts) + ".",
+            "prices_changed": len(moved), "new_posts": new_posts, "signal_changes": flips,
+            "picks_changed": top_new != top_old, "unchanged": not moved and not new_posts and not flips}
+
+
 def _meta(rep: dict, origin: str, notice: str | None = None) -> dict:
     age = _age_min(rep)
     out = {**rep, "origin": origin, "age_minutes": round(min(age, 99999), 1), "refresh_minutes": REFRESH_MINUTES,
@@ -110,7 +144,10 @@ def _run_live(listener=None) -> dict:
                 else {"empty": True, "notice": "Daily live-run limit reached."}
         _state["runs_today"] += 1
 
+        previous, _ = _latest()                     # saved report or snapshot, to show what changed
         rep = run_pipeline(list(WATCHLIST), listener=listener)
+        if rep["has_data"]:
+            rep["changes"] = _changes(previous, rep)
         if not rep["has_data"]:
             old, origin = _latest()
             if old:
@@ -195,7 +232,8 @@ PAGE = r"""<!DOCTYPE html>
  button{background:#1f6feb;color:#fff;border:0;border-radius:6px;padding:9px 18px;font-size:15px;cursor:pointer}
  button:disabled{background:#8aa9d6;cursor:wait}
  label.chk{margin-right:12px;font-size:14px;white-space:nowrap}
- .muted{color:#6b7280;font-size:13px} .notice{background:#fff7e0;border:1px solid #f1d38a;padding:8px 12px;border-radius:6px;margin-top:10px}
+ .muted{color:#6b7280;font-size:13px} .notice.info{background:#eef5ff;border-color:#b9d3ff}
+ .notice{background:#fff7e0;border:1px solid #f1d38a;padding:8px 12px;border-radius:6px;margin-top:10px}
  table{border-collapse:collapse;width:100%;font-size:13px} th,td{padding:6px 8px;border-bottom:1px solid #eef0f2;text-align:right}
  th:first-child,td:first-child{text-align:left} th{background:#f3f5f8}
  .pos{color:#0a7a3d}.neg{color:#c0262d}
@@ -264,7 +302,7 @@ const METHOD = `<div class="card"><h2>How every number is calculated</h2>
 <details><summary>Price, 24h / 7d / 30d change, volatility (Market Data Agent)</summary><div>
 Prices are <b>daily closing prices</b> for the last ~3 months (stocks: Yahoo Finance, fallback Stooq; crypto: Binance, fallback Yahoo) plus the latest quote (may be ~15 min delayed).
 <b>24h</b> is a <b>day-over-day</b> change: (latest price ÷ previous trading-day close − 1) × 100. <b>7d</b> and <b>30d</b> compare with the close 5 and 21 trading sessions ago.
-<b>Since last pull</b> compares with the price at the previous refresh (15 or 60 minutes earlier), so it is the refresh-over-refresh change. Free sources only provide daily history, so there is no full hour-by-hour price series.
+<b>Since last pull</b> compares with the price at the previous refresh (e.g. 10 minutes earlier), so it is the refresh-over-refresh change. Free sources only provide daily history, so there is no full hour-by-hour price series.
 <b>Volatility</b> = standard deviation of daily % returns. <b>Anthropic</b> is private: its "price" is an equal-weight index of Amazon and Alphabet (its main investors), starting at 100.</div></details>
 <details><summary>How a post is scored and labelled positive / negative / neutral (Sentiment Agent)</summary><div>
 Every headline / post gets two scores: <b>VADER</b> compound (−1…+1, tuned for short social text, extended with 56 finance words such as <i>soar, rally, upgrade, plunge, downgrade, lawsuit</i>) and <b>TextBlob</b> polarity (−1…+1).
@@ -388,7 +426,7 @@ function explain(r){
   24h = (${pr} <code>${fmt(r.price)}</code> ÷ previous trading-day close <code>${fmt(c.prev_close)}</code> − 1) × 100 = <b class="${cls(r.chg_24h)}">${fmt(r.chg_24h,2,'%')}</b><br>
   7d = (${fmt(r.price)} ÷ close 5 sessions ago <code>${fmt(c.ref_7d)}</code> − 1) × 100 = <b>${fmt(r.chg_7d,2,'%')}</b> ·
   30d = (${fmt(r.price)} ÷ close 21 sessions ago <code>${fmt(c.ref_30d)}</code> − 1) × 100 = <b>${fmt(r.chg_30d,2,'%')}</b><br>
-  Since the previous pull (refresh-over-refresh, i.e. 15/60-minute change): <b>${fmt(r.since_last_pull,2,'%')}</b> ·
+  Since the previous pull (refresh-over-refresh change, e.g. 10 minutes): <b>${fmt(r.since_last_pull,2,'%')}</b> ·
   daily volatility (std-dev of daily % returns): <b>${fmt(c.vol,2,'%')}</b>
   <h4>② Sentiment Agent: ${r.items} posts scored (${r.news_items} news, ${r.social_items} social, last 30 days)</h4>
   Each post: <code>score = 0.65 × VADER + 0.35 × TextBlob</code> → <span class="pos">positive if &gt; +0.05</span>, <span class="neg">negative if &lt; −0.05</span>, otherwise neutral.<br>
@@ -422,7 +460,16 @@ function render(d){
             : d.origin === 'cached' ? `saved report (free) · next fresh run possible in ${d.next_refresh_in_min ?? 0} min`
             : 'snapshot (free) · click Run live analysis for fresh data';
   document.getElementById('status').textContent = `Report: ${when} · ${src}`;
-  document.getElementById('notice').innerHTML = (d.notice ? `<div class="notice">${esc(d.notice)}</div>` : '') +
+  const ch = d.changes || {}, ageTxt = d.age_minutes < 1 ? 'just now' : `${Math.round(d.age_minutes)} min ago`;
+  const info = d.origin === 'live'
+      ? `<b>Fresh data pulled.</b> ${esc(ch.summary || '')}${ch.unchanged ? ' The report is effectively the same as before.' : ''}`
+      : d.origin === 'cached'
+      ? `<b>No new data pulled:</b> showing the saved report from ${ageTxt} (data refreshes at most every ${d.refresh_minutes} min; next fresh pull possible in ${d.next_refresh_in_min} min).${ch.summary ? ' At that run: ' + esc(ch.summary) : ''}`
+      : d.origin === 'snapshot'
+      ? `<b>Saved snapshot</b> from ${new Date(d.generated_at).toLocaleString()} (no live data pulled yet). Click <b>Run live analysis</b>${AUTO ? ', or wait: fresh data is fetched automatically' : ''}.`
+      : '';
+  document.getElementById('notice').innerHTML = (info ? `<div class="notice info">${info}</div>` : '') +
+    (d.notice ? `<div class="notice">${esc(d.notice)}</div>` : '') +
     (d.data_mode === 'demo' ? '<div class="notice"><b>DEMO DATA</b>: synthetic prices and posts (DATA_MODE=demo). Not real market data.</div>' : '') +
     (d.ai_narrative ? '' : '<div class="notice">AI narrative unavailable for this run; showing computed analysis.</div>');
   const pcls = p => ({'Leading':'leading','Contrarian':'contrarian','Echo':'echo'}[p] || 'nolink');
