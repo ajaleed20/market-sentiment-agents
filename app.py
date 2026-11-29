@@ -271,7 +271,7 @@ PAGE = r"""<!DOCTYPE html>
  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:800px){.grid2{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>Market Sentiment Agents</h1>
-<p>Is the hype <b>ahead of the price</b> or just <b>echoing it</b>? 3 AI agents test news &amp; social sentiment against price moves, flag divergences and give strategists a 1-month outlook.</p></header>
+<p>Is the Stocks hype <b>ahead of their prices</b> or just <b>echoing it</b>? 3 AI agents test news &amp; social sentiment against stocks prices moves, flag divergences and give strategists a 1-month predictive outlook to help in making decisions on investments.</p></header>
 <main>
 <div class="card">
   <div class="flow"><span class="node">① Market Data Agent<br><span class="muted">Yahoo Finance / Binance</span></span>
