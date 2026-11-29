@@ -2,7 +2,7 @@
 
 **Is the hype ahead of the price, or just echoing it?**
 
-A decision-support tool for investors and strategists. Three Claude agents pull live prices and 30 days of news and social posts for **Tesla, Alphabet, Microsoft, Nvidia, Amazon, Bitcoin and Anthropic**, plus a discovery scan of **Apple, Meta, AMD, Broadcom, Palantir, Netflix and Ethereum**. For each asset they test whether sentiment **leads** price moves (an early signal worth watching), only **echoes** them (headlines reacting to price, so no timing value), or runs **contrarian** (hype before the opposite move). The app flags divergences and hype risk, shows each signal's track record, and gives the investor a **bottom line for their own selection** (Favourable / Wait / Unfavourable) and an **investor call-out**: the assets with the highest model-implied probability of a higher price over the next 1-2 months.
+A decision-support tool for investors and strategists. Three Claude agents pull live Stocks prices and 30 days of relevant news and social posts for **Tesla, Alphabet, Microsoft, Nvidia, Amazon, Bitcoin and Anthropic**, plus a discovery scan of **Apple, Meta, AMD, Broadcom, Palantir, Netflix and Ethereum**. For each asset they test whether sentiment **leads** price moves (an early signal worth watching), only **echoes** them (headlines reacting to price, so no timing value), or runs **contrarian** (hype before the opposite move). The app flags divergences and hype risk, shows each signal's track record, and gives the investor a **bottom line for their own selection** (Favourable / Wait / Unfavourable) and an **investor call-out**: the assets with the highest model-implied probability of a higher price over the next 1-2 months.
 
 Built for **SSI Agent-A-Thon 2026** · Python (FastAPI) · Claude via the SSI LiteLLM gateway · public data only · deployed on Vercel.
 
@@ -173,7 +173,7 @@ The LiteLLM key is read from environment variables only: `.env` locally (listed 
 | ✅ | **Protect your API key** (environment variables only, never committed) | `.env` git-ignored; Vercel env vars; pre-push checks in SETUP.md |
 | ✅ | **Safe AI-agent settings** (Accept Edits, not full auto) | Build tools used in Accept Edits mode; SETUP.md reminds of this rule |
 | ✅ | **App stays up through judging** | Report cache, snapshot fallback, source fallbacks, computed analysis when the AI is unavailable, daily cap, budget guard |
-| ✅ | **Only SSI-provided (or personally owned) keys/tools; no client-provided keys** | Only the SSI LiteLLM key is used |
+| ✅ | **Only provided keys/tools; no client-provided keys** | Only the provisioned key is used |
 
 ### The filter (all must pass before scoring)
 | | Check |
