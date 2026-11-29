@@ -202,9 +202,7 @@ class LLMClient:
                "tool_calls": [{"id": tc.id, "name": tc.function.name,
                                "arguments": tc.function.arguments or "{}"}
                               for tc in (m.tool_calls or [])]}
-        if not msg["content"] and not msg["tool_calls"]:
-            raise LLMError("LLM returned an empty response.")
-
+        # log the cost FIRST: even an empty or cut-off reply is a paid call (budget guard + cost report must see it)
         try:
             cost = float(raw.headers.get("x-litellm-response-cost") or 0)
         except ValueError:
@@ -214,6 +212,14 @@ class LLMClient:
         self._log_usage({"ts": round(t0), "model": model, "cache": False, "secs": round(time.time() - t0, 2),
                          "in": getattr(usage, "prompt_tokens", None),
                          "out": getattr(usage, "completion_tokens", None), "cost_usd": cost})
+
+        cut = msg["finish"] == "length"
+        if not msg["content"] and not msg["tool_calls"]:
+            raise LLMError(f"LLM hit its output limit (max_tokens={max_tokens}) before answering." if cut
+                           else "LLM returned an empty response.")
+        if cut and msg["tool_calls"]:
+            # a tool call cut off mid-way has incomplete arguments: never run it, never cache it
+            raise LLMError(f"LLM hit its output limit (max_tokens={max_tokens}) while writing a tool call.")
         self._cache_put(key, msg)
         return msg
 

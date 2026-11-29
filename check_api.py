@@ -65,17 +65,17 @@ def main():
     c = L.LLMClient(mode="live")
     prompt = ("You are a test.", "Reply with exactly: OK")
 
-    step(4, f"ONE tiny call to {L.MODEL_FAST} (max_tokens=10)")
+    step(4, f"ONE tiny call to {L.MODEL_FAST} (max_tokens=30)")
     try:
-        print("  reply:", c.chat(*prompt, model=L.MODEL_FAST, max_tokens=10))
+        print("  reply:", c.chat(*prompt, model=L.MODEL_FAST, max_tokens=30))
     except L.LLMError as e:
         print("  FAIL:", e); return 1
 
     step(5, "Same call again -> must come from cache (no cost)")
-    print("  reply:", c.chat(*prompt, model=L.MODEL_FAST, max_tokens=10))
+    print("  reply:", c.chat(*prompt, model=L.MODEL_FAST, max_tokens=30))
 
     if "--tools" in args:
-        step(6, f"Tool-calling check on {L.MODEL_FAST} (agents need this)")
+        step(6, f"Tool-calling check on {L.MODEL_FAST} (agents need this; max_tokens=400)")
 
         def add(a: float, b: float) -> str:
             """Add two numbers."""
@@ -85,16 +85,16 @@ def main():
                   "required": ["a", "b"]}
         try:
             ans = c.run_with_tools("Use the add tool, then answer with the number only.",
-                                   "What is 17 + 25?", {"add": (schema, add)}, max_tokens=50,
+                                   "What is 17 + 25?", {"add": (schema, add)}, max_tokens=400,
                                    on_step=lambda s: print("  tool step:", s))
             print("  final:", ans)
         except L.LLMError as e:
             print("  FAIL:", e); return 1
 
     if "--sonnet" in args:
-        step(7, f"ONE tiny call to {L.MODEL_SMART} (max_tokens=10)")
+        step(7, f"ONE tiny call to {L.MODEL_SMART} (max_tokens=30)")
         try:
-            print("  reply:", c.chat(*prompt, model=L.MODEL_SMART, max_tokens=10))
+            print("  reply:", c.chat(*prompt, model=L.MODEL_SMART, max_tokens=30))
         except L.LLMError as e:
             print("  FAIL:", e); return 1
 

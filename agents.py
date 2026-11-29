@@ -85,7 +85,7 @@ class Context:
 
 class BaseAgent:
     name = role = system = ""
-    model, max_tokens = MODEL_FAST, 300
+    model, max_tokens = MODEL_FAST, 700   # room for Haiku's tool call + summary (only used tokens are billed)
     max_rounds = 2              # tool rounds before the agent must answer
     # AI call budget = tool rounds + the final answer + 1 spare (retry of the final call) -> never blocks the answer
     @property
