@@ -26,7 +26,7 @@ import sources as SRC
 from agents import SNAPSHOT, _load_json, _save_json, run_pipeline
 from config import REFRESH_MINUTES, WATCHLIST
 
-app = FastAPI(title="Market Sentiment Agents")
+app = FastAPI(title="Stocks Market Sentiment Agents")
 
 MAX_LIVE_RUNS_PER_DAY = int(os.getenv("MAX_LIVE_RUNS_PER_DAY", "30"))
 # on page open: show the saved report instantly, and if it is older than REFRESH_MINUTES (or is the snapshot)
@@ -270,7 +270,7 @@ PAGE = r"""<!DOCTYPE html>
  .caut{margin-top:12px;background:#ffffff1a;border-radius:6px;padding:8px 12px;font-size:14px}
  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:800px){.grid2{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>Market Sentiment Agents</h1>
+<header><h1>Stocks Market Sentiment Agents</h1>
 <p>Is the Stocks hype <b>ahead of their prices</b> or just <b>echoing it</b>? 3 AI agents test news &amp; social sentiment against stocks prices moves, flag divergences and give strategists a 1-month predictive outlook to help in making decisions on investments.</p></header>
 <main>
 <div class="card">
