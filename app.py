@@ -254,6 +254,7 @@ const box = w => `<label class="chk"><input type="checkbox" value="${w.symbol}" 
 document.getElementById('syms').innerHTML =
   `<div><b style="font-size:13px">Core:</b> ${WL.filter(w=>w.group==='core').map(box).join('')}</div>
    <div style="margin-top:6px"><b style="font-size:13px">Discovery scan:</b> ${WL.filter(w=>w.group!=='core').map(box).join('')}</div>`;
+const usd = v => { v = +v || 0; return '$' + (v > 0 && v < 0.01 ? v.toFixed(5) : v.toFixed(4)); };
 const fmt = (v, d=2, suf='') => (v===null||v===undefined) ? '–' : (+v).toFixed(d)+suf;
 const cls = v => v>0 ? 'pos' : v<0 ? 'neg' : '';
 const esc = s => String(s??'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -417,7 +418,7 @@ function tag(a){ return `<span class="tag ${a}">${a}</span>`; }
 function render(d){
   lastData = d;
   const when = new Date(d.generated_at).toLocaleString();
-  const src = d.origin === 'live' ? `fresh run · AI calls ${d.llm?.calls ?? 0} (cached ${d.llm?.cache_hits ?? 0}) · cost $${d.llm?.cost_usd ?? 0}`
+  const src = d.origin === 'live' ? `fresh run · AI calls ${d.llm?.calls ?? 0} (cached ${d.llm?.cache_hits ?? 0}) · cost ${usd(d.llm?.cost_usd)}`
             : d.origin === 'cached' ? `saved report (free) · next fresh run possible in ${d.next_refresh_in_min ?? 0} min`
             : 'snapshot (free) · click Run live analysis for fresh data';
   document.getElementById('status').textContent = `Report: ${when} · ${src}`;

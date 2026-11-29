@@ -433,3 +433,49 @@ def test_page_has_all_js_functions():
                "function filt(", "function toggleExplain(", "const KIND", "const METHOD", "const AUTO"):
         assert fn in html, f"missing in page: {fn}"
     assert "__AUTO__" not in html and "__REFRESH__" not in html and "__WATCHLIST__" not in html
+
+
+# ---------------- regression: final answer never blocked, truncation labelled, readable costs
+def _recording_client(responses):
+    c = L.LLMClient(mode="mock")
+    c.mode, calls = "live", []
+
+    def fake(messages, model, max_tokens, temperature, tools, tool_choice=None):
+        calls.append({"tools": bool(tools), "tool_choice": tool_choice})
+        return responses(len(calls), tool_choice)
+    c._complete = fake
+    return c, calls
+
+
+def test_final_round_keeps_tools_and_forbids_calls():
+    greedy = lambda n, tc: ({"content": "final words", "tool_calls": [], "finish": "stop"} if tc == "none" else  # noqa: E731
+                            {"content": "", "tool_calls": [{"id": str(n), "name": "add", "arguments": "{}"}]})
+    c, calls = _recording_client(greedy)
+    tools = {"add": ({"type": "object", "properties": {}}, lambda: 1)}
+    assert c.run_with_tools("s", "q", tools, max_rounds=2) == "final words"
+    assert all(x["tools"] for x in calls) and calls[-1]["tool_choice"] == "none"
+
+
+def test_final_round_retries_when_tool_choice_rejected():
+    def resp(n, tc):
+        if tc == "none":
+            raise L.LLMError("tool_choice not supported")
+        return {"content": "draft", "tool_calls": [{"id": str(n), "name": "add", "arguments": "{}"}]}
+    c, calls = _recording_client(resp)
+    tools = {"add": ({"type": "object", "properties": {}}, lambda: 1)}
+    assert c.run_with_tools("s", "q", tools, max_rounds=1) == "draft"
+
+
+def test_truncated_answer_is_labelled():
+    c, _ = _recording_client(lambda n, tc: {"content": "cut off mid", "tool_calls": [], "finish": "length"})
+    assert c.run_with_tools("s", "q", {}, max_rounds=1).endswith("_(Shortened at the length limit.)_")
+
+
+def test_agent_call_budget_covers_final_answer():
+    for agent in (agents.MarketAgent(), agents.SentimentAgent(), agents.StrategistAgent(agents.SentimentAgent(), {})):
+        assert agent.max_calls >= agent.max_rounds + 2
+
+
+def test_usd_never_scientific():
+    assert L.usd(4.2e-05) == "$0.00004" and L.usd(0.0126) == "$0.0126" and L.usd(None) == "$0.0000"
+    assert "e-" not in L.usd(1e-07)

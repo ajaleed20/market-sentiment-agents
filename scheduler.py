@@ -15,6 +15,7 @@ from pathlib import Path
 import sources as SRC
 from agents import SNAPSHOT, _save_json, run_pipeline
 from config import WATCHLIST
+from llm_client import usd
 
 HISTORY = Path(__file__).resolve().parent / "data" / "history.csv"
 FIELDS = ["generated_at", "symbol", "price", "chg_24h", "chg_30d", "sent_avg", "sent_24h_chg", "items",
@@ -46,7 +47,7 @@ def run_once():
 
 def _print(rep):
     print(f"  AI calls {rep['llm']['calls']} "
-          f"(cached {rep['llm']['cache_hits']}) cost ${rep['llm']['cost_usd']}")
+          f"(cached {rep['llm']['cache_hits']}) cost {usd(rep['llm']['cost_usd'])}")
     for r in rep["rows"]:
         print(f"  {r['symbol']:9} price {r['price']}  24h {r['chg_24h']}%  sent {r['sent_avg']}  "
               f"pattern {r['pattern']:10} alerts {len(r['alerts'])} signal {r['signal']}")

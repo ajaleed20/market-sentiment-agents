@@ -22,7 +22,7 @@ import analytics as A
 import sentiment as S
 import sources as SRC
 from config import WATCHLIST
-from llm_client import CACHE_DIR, MODEL_FAST, MODEL_SMART, LLMClient, LLMError
+from llm_client import CACHE_DIR, MODEL_FAST, MODEL_SMART, LLMClient, LLMError, usd
 
 ROOT = Path(__file__).resolve().parent
 LAST_PULL = CACHE_DIR / "last_market.json"
@@ -85,7 +85,12 @@ class Context:
 
 class BaseAgent:
     name = role = system = ""
-    model, max_calls, max_tokens = MODEL_FAST, 3, 300
+    model, max_tokens = MODEL_FAST, 300
+    max_rounds = 2              # tool rounds before the agent must answer
+    # AI call budget = tool rounds + the final answer + 1 spare (retry of the final call) -> never blocks the answer
+    @property
+    def max_calls(self):
+        return self.max_rounds + 2
 
     def tools(self, ctx: Context) -> dict: ...
     def ensure(self, ctx: Context): ...
@@ -104,13 +109,13 @@ class BaseAgent:
             try:
                 summary = client.run_with_tools(
                     self.system, self.prompt(ctx), self.tools(ctx), model=self.model,
-                    max_tokens=self.max_tokens, max_rounds=3,
+                    max_tokens=self.max_tokens, max_rounds=self.max_rounds,
                     on_step=lambda s: ctx.log(self.name, "tool", f"{s['tool']}({s['args']})", s["result"]))
             finally:
                 st = client.stats()
                 ctx.llm.append(st)
                 ctx.log(self.name, "llm", f"Claude finished: {st['live_calls']} paid call(s), "
-                                          f"{st['cache_hits']} from cache, ${st['cost_usd']}")
+                                          f"{st['cache_hits']} from cache, {usd(st['cost_usd'])}")
         except LLMError as e:
             reason = str(e)
         except Exception as e:  # noqa: BLE001 - an agent must never crash the run
@@ -129,7 +134,7 @@ class BaseAgent:
 # =============================================================== Agent 1
 class MarketAgent(BaseAgent):
     name, role = "Market Data Agent", "Pull prices (Yahoo Finance / Binance), compute 24h/7d/30d change vs previous pull"
-    system = ("You are the Market Data Agent. Call get_market_data exactly once, then report in at most 70 words: "
+    system = ("You are the Market Data Agent. Call get_market_data exactly once (never again), then report in at most 70 words: "
               "biggest 24h movers (with %), 30-day trend leaders/laggards, and any data-source problems. Numbers only from the tool.")
 
     def prompt(self, ctx):
@@ -188,7 +193,8 @@ class MarketAgent(BaseAgent):
 # =============================================================== Agent 2
 class SentimentAgent(BaseAgent):
     name, role = "Sentiment Agent", "Collect 30 days of news + social posts, score with VADER+TextBlob, track 24h sentiment change"
-    system = ("You are the Sentiment Agent. Call get_news_sentiment and get_social_sentiment, then report in at most 90 words: "
+    system = ("You are the Sentiment Agent. Call get_news_sentiment and get_social_sentiment exactly once each (both in the "
+              "same turn if you can), then report in at most 90 words: "
               "most positive and most negative symbols, biggest 7-day and 24h sentiment shifts, and thin-data warnings. Numbers only from tools.")
 
     def prompt(self, ctx):
@@ -273,12 +279,12 @@ class SentimentAgent(BaseAgent):
 # =============================================================== Agent 3
 class StrategistAgent(BaseAgent):
     name, role = "Investment Strategist", "Correlate sentiment with price moves, project 1 month, write the investor report"
-    model, max_calls, max_tokens = MODEL_SMART, 4, 1200
+    model, max_tokens, max_rounds = MODEL_SMART, 1800, 3   # analyze + up to 2 data requests
     system = (
         "You are the Investment Strategist agent in a decision-support system for investors and strategists. "
         "Core question: is sentiment AHEAD of the price (Leading/Contrarian: useful early signal) or just ECHOING it "
         "(news reacting to price: no timing value)? You receive hand-off messages from the Market Data Agent and the "
-        "Sentiment Agent. Steps: 1) call analyze_relationship. 2) If a symbol has n_items < 15, you MAY call "
+        "Sentiment Agent. Steps: 1) call analyze_relationship once. 2) If a symbol has n_items < 15, you MAY call "
         "request_more_sentiment once with a broader query. 3) Write the report in Markdown, max 450 words, terse (tables/bullets, no filler):\n"
         "## Bottom line (3 bullets: where sentiment is a real signal, where it is noise, the most important alert)\n"
         "## Hype ahead of price or echoing it? (one line per symbol: pattern, lead r vs same-day r, hit rate, "

@@ -67,6 +67,15 @@ ROOT = Path(__file__).resolve().parent
 CACHE_DIR = Path(os.getenv("LLM_CACHE_DIR") or ("/tmp/llm_cache" if os.getenv("VERCEL") else ROOT / ".cache" / "llm"))
 
 
+def usd(x) -> str:
+    """Readable dollars: never scientific notation (4e-05 -> $0.00004)."""
+    try:
+        x = float(x or 0)
+    except (TypeError, ValueError):
+        return "$0.00"
+    return f"${x:.5f}" if 0 < abs(x) < 0.01 else f"${x:.4f}"
+
+
 def call_cost(row: dict) -> float:
     """Cost of one logged call: the gateway's figure if present, else an estimate from tokens."""
     if row.get("cache"):
@@ -153,10 +162,10 @@ class LLMClient:
 
     # ---------------- one LLM round (cached) ----------------
     def _complete(self, messages: list, model: str, max_tokens: int,
-                  temperature: float, tools: list | None) -> dict:
+                  temperature: float, tools: list | None, tool_choice: str | None = None) -> dict:
         """Returns {"content": str, "tool_calls": [{"id","name","arguments"}]}."""
         payload = {"model": model, "messages": messages, "max_tokens": max_tokens,
-                   "temperature": temperature, "tools": tools or []}
+                   "temperature": temperature, "tools": tools or [], "tool_choice": tool_choice}
         key = self._key(payload)
         cached = self._cache_get(key)
         if cached is not None:
@@ -171,6 +180,8 @@ class LLMClient:
         kwargs = dict(model=model, max_tokens=max_tokens, temperature=temperature, messages=messages)
         if tools:
             kwargs["tools"] = tools
+            if tool_choice:
+                kwargs["tool_choice"] = tool_choice
         t0 = time.time()
         try:
             raw = self._client.chat.completions.with_raw_response.create(**kwargs)
@@ -187,7 +198,7 @@ class LLMClient:
         if not resp.choices:
             raise LLMError("LLM returned no choices.")
         m = resp.choices[0].message
-        msg = {"content": (m.content or "").strip(),
+        msg = {"content": (m.content or "").strip(), "finish": resp.choices[0].finish_reason,
                "tool_calls": [{"id": tc.id, "name": tc.function.name,
                                "arguments": tc.function.arguments or "{}"}
                               for tc in (m.tool_calls or [])]}
@@ -216,10 +227,10 @@ class LLMClient:
         if self.mode == "mock":
             return mock_response
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        out = self._complete(msgs, model, max_tokens, temperature, None)["content"]
-        if not out:
+        msg = self._complete(msgs, model, max_tokens, temperature, None)
+        if not msg["content"]:
             raise LLMError("LLM returned an empty response.")
-        return out
+        return self._finished_text(msg)
 
     def run_with_tools(self, system: str, user: str, tools: dict[str, tuple[dict, Callable]],
                        model: str = MODEL_FAST, max_tokens: int = DEFAULT_MAX_TOKENS,
@@ -241,11 +252,14 @@ class LLMClient:
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
         for rnd in range(max_rounds + 1):
-            use_tools = specs if rnd < max_rounds else None      # last round: force a final answer
-            msg = self._complete(msgs, model, max_tokens, 0.0, use_tools)
-            if not msg["tool_calls"] or use_tools is None:
+            final = rnd == max_rounds
+            if final:
+                msg = self._final_round(msgs, model, max_tokens, specs)
+            else:
+                msg = self._complete(msgs, model, max_tokens, 0.0, specs)
+            if not msg["tool_calls"] or final:
                 if msg["content"]:
-                    return msg["content"]
+                    return self._finished_text(msg)
                 raise LLMError("Agent finished without an answer.")
             msgs.append({"role": "assistant", "content": msg["content"] or None,
                          "tool_calls": [{"id": tc["id"], "type": "function",
@@ -257,6 +271,25 @@ class LLMClient:
                     on_step({"tool": tc["name"], "args": tc["arguments"][:300], "result": result[:300]})
                 msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
         raise LLMError("Agent exceeded its tool rounds.")
+
+    def _final_round(self, msgs: list, model: str, max_tokens: int, specs: list) -> dict:
+        """Tool rounds used up: ask for the final answer. The tool list MUST still be sent (Anthropic rejects a
+        conversation containing tool calls without it); tool_choice='none' forbids further calls. If the gateway
+        rejects tool_choice, retry once without it (any further tool call is then ignored)."""
+        last = msgs[-1]
+        if last.get("role") == "tool":
+            last["content"] = f"{last['content']}\n\n[Tool budget used up: do not call tools; write your final answer now.]"
+        try:
+            return self._complete(msgs, model, max_tokens, 0.0, specs, tool_choice="none")
+        except LLMError:
+            return self._complete(msgs, model, max_tokens, 0.0, specs)
+
+    @staticmethod
+    def _finished_text(msg: dict) -> str:
+        text = msg["content"]
+        if msg.get("finish") == "length":            # hit max_tokens: say so instead of ending mid-sentence
+            text += "\n\n_(Shortened at the length limit.)_"
+        return text
 
     @staticmethod
     def _run_tool(tools: dict, tc: dict) -> str:

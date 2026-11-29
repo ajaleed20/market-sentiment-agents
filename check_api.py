@@ -98,7 +98,8 @@ def main():
         except L.LLMError as e:
             print("  FAIL:", e); return 1
 
-    print("\nStats:", c.stats())
+    st = c.stats()
+    print(f"\nStats: live_calls={st['live_calls']}  cache_hits={st['cache_hits']}  cost={L.usd(st['cost_usd'])}")
     print("(cache_hits should be >= 1; run again and live_calls will be 0)")
     return 0
 
