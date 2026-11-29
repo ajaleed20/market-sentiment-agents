@@ -1,0 +1,15 @@
+generated_at,symbol,price,chg_24h,chg_30d,sent_avg,sent_24h_chg,items,align_24h,align_30d,pattern,r_next,r_same,hit_rate,fc_1m,prob_up_1m,prob_up_2m,signal
+2026-11-29T18:27:18+00:00,TSLA,400.0,5.22,-1.04,0.1109,0.0267,261,direct,inverse,No link,-0.027,0.196,20.0,2.23,53,54,Mildly bullish
+2026-11-29T18:27:18+00:00,GOOGL,274.96,0.68,-15.37,0.0349,-0.0225,265,inverse,inverse,Echo,0.112,0.44,70.0,-9.19,35,30,Mildly bearish
+2026-11-29T18:27:18+00:00,MSFT,492.85,0.6,-7.19,0.0784,-0.0256,268,inverse,inverse,Echo,0.241,0.553,50.0,1.02,52,53,Mildly bullish
+2026-11-29T18:27:18+00:00,NVDA,150.49,0.8,-30.13,0.0689,-0.0071,264,unclear,inverse,Echo,-0.299,0.401,42.9,-14.11,39,34,Mildly bearish
+2026-11-29T18:27:18+00:00,AMZN,254.12,3.96,-0.19,0.2206,0.0418,266,direct,inverse,Echo,0.245,0.611,50.0,0.76,51,52,Neutral
+2026-11-29T18:27:18+00:00,BTC,60374.42,1.69,-19.34,0.0116,0.2362,250,direct,unclear,Echo,0.242,0.388,50.0,-13.06,25,17,Mildly bearish
+2026-11-29T18:27:18+00:00,ANTHROPIC,87.36,2.45,-7.71,0.0456,,249,unclear,inverse,Echo,0.054,0.361,64.3,-4.18,42,39,Mildly bearish
+2026-11-29T18:27:18+00:00,AAPL,358.54,0.83,4.28,0.0859,0.1328,255,direct,direct,No link,-0.036,0.137,57.1,2.96,59,62,Mildly bullish
+2026-11-29T18:27:18+00:00,META,628.96,3.13,2.69,0.1037,-0.0141,263,unclear,direct,Contrarian,-0.407,-0.025,25.0,-5.18,43,40,Bearish
+2026-11-29T18:27:18+00:00,AMD,424.54,4.56,-26.61,0.0541,0.045,264,direct,inverse,Echo,-0.247,0.511,42.9,-6.51,46,44,Mildly bearish
+2026-11-29T18:27:18+00:00,AVGO,312.34,3.82,-11.22,0.0607,-0.0552,203,inverse,inverse,Echo,-0.002,-0.256,44.4,-4.55,45,43,Mildly bearish
+2026-11-29T18:27:18+00:00,PLTR,172.17,5.24,-12.52,0.1266,0.0676,227,direct,inverse,Leading,0.218,-0.119,50.0,-3.84,45,44,Neutral
+2026-11-29T18:27:18+00:00,NFLX,60.93,2.56,-1.71,0.1045,0.0028,256,unclear,inverse,Leading,0.335,0.269,62.5,-9.7,37,31,Neutral
+2026-11-29T18:27:18+00:00,ETH,1665.47,1.1,-21.72,0.0201,0.1013,169,direct,inverse,No link,-0.075,-0.189,50.0,-16.75,26,19,Mildly bearish

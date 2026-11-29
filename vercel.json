@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "maxDuration": 120,
+      "excludeFiles": "{tests/**,check_api.py,check_sources.py,cost_report.py,scheduler.py,data/**,.cache/**,.venv/**}"
+    }
+  }
+}

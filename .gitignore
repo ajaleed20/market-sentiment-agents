@@ -1,0 +1,17 @@
+# secrets - NEVER commit
+.env
+.env.*
+!.env.example
+
+# local LLM cache + usage log
+.cache/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# vercel
+.vercel/
